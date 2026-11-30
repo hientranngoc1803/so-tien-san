@@ -14,12 +14,14 @@
   --err-bg: #fdecea;
   --err: #b42318;
   --radius: 10px;
+  --veil: rgba(246, 247, 249, 0.78);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #0f1218;
+    --veil: rgba(15, 18, 24, 0.82);
     --card: #171b23;
     --text: #e6e9ef;
     --muted: #98a2b3;
@@ -37,6 +39,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0f1218;
+  --veil: rgba(15, 18, 24, 0.82);
   --card: #171b23;
   --text: #e6e9ef;
   --muted: #98a2b3;
@@ -66,10 +69,13 @@ html[data-font="xl"] {
   box-sizing: border-box;
 }
 
+html {
+  background: var(--bg);
+}
+
 html,
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.45;
@@ -80,6 +86,15 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--veil), var(--veil)), url("/bg.jpg") center 60% / cover no-repeat;
+  pointer-events: none;
 }
 
 .page {

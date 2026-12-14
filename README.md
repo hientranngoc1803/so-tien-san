@@ -129,3 +129,29 @@ npm run build        # kiểm tra build trước khi push
 Mỗi lần `git push` lên nhánh `main`, Vercel tự build và deploy lại.
 
 Khi có thay đổi database, file migration mới sẽ nằm trong `supabase/migrations/`. Chạy file đó trong SQL Editor của Supabase **trước khi** push code.
+
+## Dữ liệu mẫu cho bản test
+
+Thư mục `supabase/seed/` chứa dữ liệu giả, **chỉ dùng cho project Supabase test**, không bao giờ chạy trên bản thật. Mỗi file seed đi kèm migration cùng số:
+
+| File | Nội dung |
+|---|---|
+| `0001_base.sql` | 10 người chơi (Tuấn là chủ sân, Sơn đã nghỉ), 2 mẫu buổi, 3 buổi đã chốt, 1 buổi nháp, nộp tiền, trả hộ, 1 giao dịch đã huỷ |
+| `0004_polls.sql` | 2 vote đang mở (ngày gần nhất), 1 vote đã tạo buổi, 1 vote đã huỷ |
+
+Mỗi file tự dừng, không ghi gì, nếu chạy nhầm chỗ hoặc chạy lần hai: `0001` dừng khi DB đã có người chơi, các file sau dừng khi DB không có dữ liệu của `0001` hoặc đã chạy rồi.
+
+**Lần đầu**, trên DB test đã chạy đủ migration:
+1. Mở `0001_base.sql`, sửa `EMAIL_CUA_BAN@gmail.com` thành email Google của bạn (không lưu thay đổi này vào git).
+2. Dán vào SQL Editor của project **test** và chạy.
+3. Chạy lần lượt các file seed còn lại theo thứ tự số.
+
+**Khi có migration mới:** chạy migration trên test, rồi chạy file seed cùng số (nếu có). Không cần xoá dữ liệu cũ.
+
+**Làm lại từ đầu:** trong SQL Editor của project **test** (kiểm tra kỹ tên project), chạy lệnh dưới để xoá sạch, rồi làm lại các bước của lần đầu:
+```sql
+truncate players, admins, settings, session_templates, sessions, session_participants, session_items, transactions, audit_log, polls, poll_votes restart identity cascade;
+alter sequence player_code_seq restart with 1;
+```
+
+Khi thêm migration mới cần dữ liệu mẫu, tạo file seed cùng số, có chốt chặn ở đầu như các file hiện có.

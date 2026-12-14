@@ -18,7 +18,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
         <span className="spacer" />
         <Link href="/admin/buoi">← Danh sách buổi</Link>
       </div>
-      {sp.loi === "du-lieu" && <div className="alert error">Tên, thứ hoặc giờ không hợp lệ.</div>}
+      {sp.loi === "du-lieu" && <div className="alert error">Tên, thứ, giờ hoặc số chỗ không hợp lệ.</div>}
       {sp.loi === "tu-dong" && <div className="alert error">Muốn tự mở vote thì mẫu cần có thứ chơi cố định.</div>}
       <div className="alert warn">
         Sửa danh sách người hoặc số tiền của mẫu: bấm <strong>Tạo buổi</strong> từ mẫu, chỉnh lại, rồi ở cuối trang buổi chọn{" "}
@@ -85,13 +85,25 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
                   Khoá vote trước giờ chơi (giờ)
                   <input type="text" inputMode="numeric" name="vote_close_hours" defaultValue={String(t.vote_close_hours)} pattern="[0-9]{1,2}" />
                 </label>
+                <label style={{ flex: "0 1 150px" }}>
+                  Số chỗ tối đa
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    name="vote_max_slots"
+                    defaultValue={t.vote_max_slots === null ? "" : String(t.vote_max_slots)}
+                    placeholder="Không giới hạn"
+                    pattern="[0-9]{1,3}"
+                  />
+                </label>
                 <button type="submit" style={{ flex: "0 0 auto" }}>
                   Lưu
                 </button>
               </div>
               <p className="muted small" style={{ margin: 0 }}>
                 Bật tự mở vote: hệ thống tự mở vote cho buổi kế tiếp đúng số ngày đã chọn, khoá trước giờ chơi theo số giờ trên (cần nhập giờ
-                bắt đầu; không có giờ thì bạn tự khoá ở trang Vote).
+                bắt đầu; không có giờ thì bạn tự khoá ở trang Vote). Có số chỗ tối đa thì người vote sau khi đủ chỗ vào hàng dự bị; thành viên được ưu
+                tiên hơn khách cho đến hạn vote.
               </p>
             </form>
             <div className="small">

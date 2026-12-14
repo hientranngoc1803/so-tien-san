@@ -15,6 +15,13 @@ export interface BoardVote {
   guestsF: number;
 }
 
+export interface BoardSeat {
+  key: string;
+  code: string;
+  label: string;
+  guest: boolean;
+}
+
 export interface BoardPoll {
   id: string;
   heading: string;
@@ -24,6 +31,12 @@ export interface BoardPoll {
   locked: boolean;
   cancelled: boolean;
   closesText: string | null;
+  maxSlots: number | null;
+  slotsText: string;
+  memberFull: boolean;
+  provisional: boolean;
+  seats: BoardSeat[];
+  waitlist: BoardSeat[];
   votes: BoardVote[];
   pending: { code: string; name: string }[];
 }
@@ -135,6 +148,11 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
         </div>
         {(poll.title || poll.note) && <div className="muted">{[poll.title, poll.note].filter(Boolean).join(" · ")}</div>}
         {poll.closesText && !poll.locked && <div className="muted small">Hạn vote: {poll.closesText}</div>}
+        {poll.maxSlots !== null && !poll.cancelled && (
+          <div className="small">
+            <strong>{poll.slotsText}</strong>
+          </div>
+        )}
       </div>
 
       {!poll.cancelled && !poll.locked && me && (
@@ -146,7 +164,7 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
               disabled={pending}
               onClick={() => send("yes", gm, gf)}
             >
-              ✅ Đi
+              {mine?.answer !== "yes" && poll.memberFull ? "🕒 Đăng ký dự bị" : "✅ Đi"}
             </button>
             <button
               type="button"
@@ -164,6 +182,7 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
               <Stepper label="Nữ" value={gf} disabled={pending} onChange={(n) => send("yes", gm, n)} />
             </div>
           )}
+          {mine?.answer === "yes" && <MySeat poll={poll} me={me} />}
           {!mine && <div className="muted small">Bạn chưa vote.</div>}
           {pending && <div className="muted small">Đang lưu…</div>}
           {error && <div className="alert error">{error}</div>}
@@ -174,11 +193,28 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
         <div className="small">
           Bạn: <strong>{mine ? (mine.answer === "yes" ? "Đi" : "Không đi") : "Chưa vote"}</strong>
           {mine?.answer === "yes" && guestText(mine.guestsM, mine.guestsF) ? ` ${guestText(mine.guestsM, mine.guestsF)}` : ""}
+          {mine?.answer === "yes" && <MySeat poll={poll} me={me} />}
         </div>
       )}
 
       {!poll.cancelled && (
         <div className="stack small" style={{ gap: 6 }}>
+          {poll.maxSlots !== null ? (
+            <>
+              <div>
+                <strong>
+                  ✅ Chắc chắn đi: {poll.seats.length}/{poll.maxSlots}
+                </strong>
+                {poll.seats.length > 0 && <SeatList seats={poll.seats} me={me} provisional={poll.provisional} />}
+              </div>
+              {poll.waitlist.length > 0 && (
+                <div>
+                  <strong>🕒 Dự bị: {poll.waitlist.length}</strong>
+                  <SeatList seats={poll.waitlist} me={me} provisional={false} />
+                </div>
+              )}
+            </>
+          ) : (
           <div>
             <strong>
               ✅ Đi: {yes.length} người{guests ? ` + ${guests} khách` : ""}
@@ -195,6 +231,7 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
               </div>
             )}
           </div>
+          )}
           {no.length > 0 && (
             <div>
               <strong>❌ Không đi: {no.length}</strong>
@@ -210,6 +247,48 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
         </div>
       )}
     </div>
+  );
+}
+
+function MySeat({ poll, me }: { poll: BoardPoll; me: string }) {
+  if (poll.maxSlots === null) return null;
+  const place = poll.seats.findIndex((s) => !s.guest && s.code === me);
+  const wait = poll.waitlist.findIndex((s) => !s.guest && s.code === me);
+  const guestsIn = poll.seats.filter((s) => s.guest && s.code === me).length;
+  const guestsWait = poll.waitlist.filter((s) => s.guest && s.code === me).length;
+  return (
+    <div className="small stack" style={{ gap: 2 }}>
+      {place >= 0 && (
+        <div>
+          🎉 Bạn có chỗ (số {place + 1}/{poll.maxSlots}).
+        </div>
+      )}
+      {wait >= 0 && <div>🕒 Bạn đang ở vị trí dự bị số {wait + 1}. Có người rút thì bạn tự được lên.</div>}
+      {guestsIn + guestsWait > 0 && (
+        <div>
+          Khách của bạn: {guestsIn} có chỗ{poll.provisional && guestsIn ? " (tạm)" : ""}
+          {guestsWait ? `, ${guestsWait} dự bị` : ""}.
+        </div>
+      )}
+      {poll.provisional && guestsIn > 0 && (
+        <div className="muted">
+          Khách có thể phải nhường chỗ cho thành viên vote muộn hơn, đến {poll.closesText ?? "khi chốt vote"}.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SeatList({ seats, me, provisional }: { seats: BoardSeat[]; me: string | null; provisional: boolean }) {
+  return (
+    <ol className="seat-list">
+      {seats.map((s) => (
+        <li key={s.key} style={{ fontWeight: s.code === me && !s.guest ? 700 : undefined }}>
+          {s.label}
+          {s.guest && provisional && <span className="muted"> (tạm)</span>}
+        </li>
+      ))}
+    </ol>
   );
 }
 

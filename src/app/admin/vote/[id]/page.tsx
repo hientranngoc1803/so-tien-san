@@ -3,7 +3,21 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getPlayers } from "@/lib/data";
 import { getExpectedPlayers, getPoll, getVotes } from "@/lib/polls";
-import { formatVnStamp, guestText, isLocked, pollHeading, pollShortHeading, statusLabel, tally, tallyText, vnParts } from "@/lib/poll-utils";
+import {
+  formatVnStamp,
+  guestText,
+  isLocked,
+  planSeats,
+  pollCutoff,
+  pollHeading,
+  pollShortHeading,
+  seatLabel,
+  slotsText,
+  statusLabel,
+  tally,
+  tallyText,
+  vnParts,
+} from "@/lib/poll-utils";
 import CopyBox from "@/components/CopyBox";
 import AdminVoteTable, { type AdminVoteRow } from "@/components/AdminVoteTable";
 import { createSessionAction } from "../../actions";
@@ -36,6 +50,20 @@ export default async function AdminPollPage({
   const expected = new Set(expectedMap.get(poll.id) ?? []);
   const voteBy = new Map(votes.map((v) => [v.player_id, v]));
   const t = tally(votes);
+  const plan = planSeats(votes, poll.max_slots, pollCutoff(poll));
+  const limited = plan.max !== null;
+  const place = new Map<string, string>();
+  plan.confirmed.forEach((x, i) => place.set(x.key, `chỗ ${i + 1}`));
+  plan.waitlist.forEach((x, i) => place.set(x.key, `dự bị ${i + 1}`));
+  const seatText = (pid: string) => {
+    if (!limited) return "";
+    const own = place.get(`p:${pid}`);
+    const gIn = plan.confirmed.filter((x) => x.guest && x.playerId === pid).length;
+    const gWait = plan.waitlist.filter((x) => x.guest && x.playerId === pid).length;
+    const guestsPart = gIn + gWait ? `khách: ${gIn} có chỗ${gWait ? `, ${gWait} dự bị` : ""}` : "";
+    return [own, guestsPart].filter(Boolean).join(" · ");
+  };
+  const seatNames = (list: typeof plan.confirmed) => list.map((x) => seatLabel(x, labelOf(x.playerId))).join(", ");
 
   const rows: AdminVoteRow[] = players
     .filter((p) => p.is_active || voteBy.has(p.id))
@@ -50,6 +78,7 @@ export default async function AdminPollPage({
         guestsF: v?.guests_f ?? 0,
         expected: expected.has(p.id),
         byAdmin: Boolean(v?.updated_by && !v.updated_by.startsWith("nguoi-choi:")),
+        seatText: v?.answer === "yes" ? seatText(p.id) : "",
       };
     });
 
@@ -73,7 +102,12 @@ export default async function AdminPollPage({
           `🏸 Vote buổi ${head}`,
           poll.note ?? "",
           poll.closes_at && !locked ? `Hạn vote: ${formatVnStamp(poll.closes_at)}` : "",
-          `✅ Đi: ${tallyText(t)}${yesNames.length ? ` (${yesNames.join(", ")})` : ""}`,
+          ...(limited
+            ? [
+                `✅ Chắc chắn đi (${plan.confirmed.length}/${plan.max})${plan.confirmed.length ? `: ${seatNames(plan.confirmed)}` : ""}`,
+                plan.waitlist.length ? `🕒 Dự bị: ${seatNames(plan.waitlist)}` : "",
+              ]
+            : [`✅ Đi: ${tallyText(t)}${yesNames.length ? ` (${yesNames.join(", ")})` : ""}`]),
           missing.length && !locked ? `⏳ Chưa vote: ${missing.join(", ")}` : "",
           locked ? "Đã chốt danh sách." : `👉 Vote tại: ${voteUrl}`,
         ]
@@ -90,16 +124,26 @@ export default async function AdminPollPage({
         <span className="spacer" />
         <Link href="/admin/vote">← Danh sách vote</Link>
       </div>
-      {sp.loi === "du-lieu" && <div className="alert error">Ngày hoặc giờ không hợp lệ.</div>}
+      {sp.loi === "du-lieu" && <div className="alert error">Ngày, giờ hoặc số chỗ không hợp lệ.</div>}
       {sp.loi === "trung" && <div className="alert error">Mẫu này đã có vote cho ngày đó.</div>}
       {sp.ok && <div className="alert ok">Đã lưu.</div>}
 
       <div className="grid-stats" style={{ marginBottom: 16 }}>
-        <div className="stat">
-          <div className="muted small">Đi</div>
-          <div className="value credit">{t.yes}</div>
-          <div className="muted small">{t.guests ? `+ ${t.guests} khách` : "không có khách"}</div>
-        </div>
+        {limited ? (
+          <div className="stat">
+            <div className="muted small">Chắc chắn đi</div>
+            <div className="value credit">
+              {plan.confirmed.length}/{plan.max}
+            </div>
+            <div className="muted small">{plan.waitlist.length ? `${plan.waitlist.length} dự bị` : "chưa có dự bị"}</div>
+          </div>
+        ) : (
+          <div className="stat">
+            <div className="muted small">Đi</div>
+            <div className="value credit">{t.yes}</div>
+            <div className="muted small">{t.guests ? `+ ${t.guests} khách` : "không có khách"}</div>
+          </div>
+        )}
         <div className="stat">
           <div className="muted small">Không đi</div>
           <div className="value">{t.no}</div>
@@ -124,11 +168,21 @@ export default async function AdminPollPage({
             </Link>
           ) : (
             poll.status !== "cancelled" && (
-              <form action={createSessionAction}>
+              <form action={createSessionAction} className="stack">
                 <input type="hidden" name="from" value={`poll:${poll.id}`} />
                 <button type="submit" className="primary">
-                  Tạo buổi từ vote ({tallyText(t)})
+                  Tạo buổi từ vote ({limited ? `${plan.confirmed.length} chỗ` : tallyText(t)})
                 </button>
+                {plan.waitlist.length > 0 && (
+                  <div className="small stack" style={{ gap: 2 }}>
+                    <span className="muted">Thêm người dự bị vào buổi:</span>
+                    {plan.waitlist.map((x, i) => (
+                      <label key={x.key} className="inline">
+                        <input type="checkbox" name="extra" value={x.key} /> {i + 1}. {seatLabel(x, labelOf(x.playerId))}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </form>
             )
           )}
@@ -158,6 +212,7 @@ export default async function AdminPollPage({
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           Tạo buổi sẽ đưa người bấm Đi và khách của họ vào một buổi nháp. Bạn chỉ cần thêm/bớt người phát sinh, nhập tiền rồi chốt.
+          {limited && " Có giới hạn chỗ thì chỉ lấy người chắc chắn đi, người dự bị được tick ở trên mới vào."}
         </p>
       </div>
 
@@ -168,6 +223,12 @@ export default async function AdminPollPage({
 
       <div className="card">
         <h2>Danh sách vote</h2>
+        {limited && (
+          <p className="small" style={{ marginTop: 0 }}>
+            <strong>{slotsText(plan)}</strong>
+            {!locked && <span className="muted"> · thành viên được ưu tiên hơn khách đến hạn vote</span>}
+          </p>
+        )}
         <p className="muted small">Ai vote trên Messenger hoặc nhắn riêng thì bấm hộ ở đây. Quản lý sửa được cả khi đã khoá vote.</p>
         <AdminVoteTable pollId={poll.id} rows={rows} />
       </div>
@@ -206,6 +267,10 @@ export default async function AdminPollPage({
             <label>
               Hạn vote – giờ
               <input type="text" name="close_time" defaultValue={closes?.time ?? ""} placeholder="VD: 16:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" />
+            </label>
+            <label>
+              Số chỗ tối đa (để trống = không giới hạn)
+              <input type="text" inputMode="numeric" name="max_slots" defaultValue={poll.max_slots ?? ""} pattern="[0-9]{1,3}" />
             </label>
           </div>
           <div>

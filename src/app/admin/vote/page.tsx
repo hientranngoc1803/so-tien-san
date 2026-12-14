@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { getTemplates } from "@/lib/data";
 import { addDays, todayVN } from "@/lib/money";
 import { ensureAutoPolls, getPollsFrom, getVotes } from "@/lib/polls";
-import { isLocked, pollShortHeading, statusLabel, tally, tallyText } from "@/lib/poll-utils";
+import { isLocked, planSeats, pollCutoff, pollShortHeading, statusLabel, tally, tallyText } from "@/lib/poll-utils";
 import CopyButton from "@/components/CopyButton";
 import { createPollAction } from "./actions";
 
@@ -27,7 +27,9 @@ export default async function AdminVotePage({ searchParams }: { searchParams: Pr
   const autoTemplates = templates.filter((t) => t.vote_auto && t.weekday !== null);
 
   const row = (p: (typeof polls)[number]) => {
-    const t = tally(votes.filter((v) => v.poll_id === p.id));
+    const pv = votes.filter((v) => v.poll_id === p.id);
+    const t = tally(pv);
+    const plan = planSeats(pv, p.max_slots, pollCutoff(p));
     return (
       <tr key={p.id}>
         <td>
@@ -37,7 +39,14 @@ export default async function AdminVotePage({ searchParams }: { searchParams: Pr
         <td>
           <span className={`badge ${isLocked(p, now) ? "draft" : "paid"}`}>{statusLabel(p, now)}</span>
         </td>
-        <td className="num">{tallyText(t)}</td>
+        <td className="num">
+          {tallyText(t)}
+          {plan.max !== null && (
+            <div className="muted small">
+              {plan.confirmed.length}/{plan.max} chỗ{plan.waitlist.length ? ` · ${plan.waitlist.length} dự bị` : ""}
+            </div>
+          )}
+        </td>
         <td className="num">{t.no}</td>
       </tr>
     );
@@ -97,7 +106,7 @@ export default async function AdminVotePage({ searchParams }: { searchParams: Pr
         <summary>
           <strong>+ Mở vote thủ công</strong> <span className="muted small">(buổi lẻ, buổi bù…)</span>
         </summary>
-        {sp.loi === "du-lieu" && <div className="alert error">Ngày hoặc giờ không hợp lệ.</div>}
+        {sp.loi === "du-lieu" && <div className="alert error">Ngày, giờ hoặc số chỗ không hợp lệ.</div>}
         <form action={createPollAction} className="stack" style={{ marginTop: 10 }}>
           <div className="row">
             <label>
@@ -138,6 +147,10 @@ export default async function AdminVotePage({ searchParams }: { searchParams: Pr
             <label>
               Hạn vote – giờ
               <input type="text" name="close_time" placeholder="VD: 16:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" />
+            </label>
+            <label>
+              Số chỗ tối đa (tuỳ chọn)
+              <input type="text" inputMode="numeric" name="max_slots" placeholder="Theo mẫu / không giới hạn" pattern="[0-9]{1,3}" />
             </label>
           </div>
           <p className="muted small" style={{ margin: 0 }}>

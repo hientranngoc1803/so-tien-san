@@ -11,6 +11,7 @@ export function toCalcInput(p: SessionPayload, courtOwnerId: string | null, name
       key: x.pkey,
       gender: x.gender,
       billedTo: (x.playerId ?? x.hostPlayerId) as string,
+      fixedShare: x.playerId ? null : x.fixedShare ?? null,
       label: x.playerId
         ? x.gender === "M"
           ? "Suất nam"

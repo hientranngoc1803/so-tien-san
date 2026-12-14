@@ -13,7 +13,7 @@ Làm theo thứ tự. Tổng thời gian khoảng 30 phút.
    - Database password: tạo một mật khẩu mạnh và lưu lại.
    - Region: **Southeast Asia (Singapore)**
 2. Đợi khoảng 2 phút cho project khởi tạo xong.
-3. Vào **SQL Editor** → **New query**. Lần lượt dán và chạy (**Run**) từng file trong `supabase/migrations/` theo thứ tự số: `0001_...`, `0002_...`, `0003_...`, `0004_...`. Mỗi file phải ra `Success`.
+3. Vào **SQL Editor** → **New query**. Lần lượt dán và chạy (**Run**) từng file trong `supabase/migrations/` theo thứ tự số: `0001_...`, `0002_...`, `0003_...`, `0004_...`, `0005_...`, `0006_...`. Mỗi file phải ra `Success`.
 4. Thêm email Google của quản lý đầu tiên. Vẫn trong SQL Editor, chạy:
    ```sql
    insert into admins (email) values ('email-cua-ban@gmail.com');
@@ -138,6 +138,8 @@ Thư mục `supabase/seed/` chứa dữ liệu giả, **chỉ dùng cho project 
 |---|---|
 | `0001_base.sql` | 10 người chơi (Tuấn là chủ sân, Sơn đã nghỉ), 2 mẫu buổi, 3 buổi đã chốt, 1 buổi nháp, nộp tiền, trả hộ, 1 giao dịch đã huỷ |
 | `0004_polls.sql` | 2 vote đang mở (ngày gần nhất), 1 vote đã tạo buổi, 1 vote đã huỷ |
+| `0005_poll_slots.sql` | Giới hạn chỗ: vote thứ 3 tới còn 6 chỗ (có khách tạm giữ chỗ và khách dự bị), 1 "Buổi bù" đầy chỗ có người dự bị |
+| `0006_guest_fees.sql` | 1 buổi nháp hôm nay có 3 vãng lai giá riêng (80k, 70k, 60k) và 1 khách của Minh chia đều, để thử chốt |
 
 Mỗi file tự dừng, không ghi gì, nếu chạy nhầm chỗ hoặc chạy lần hai: `0001` dừng khi DB đã có người chơi, các file sau dừng khi DB không có dữ liệu của `0001` hoặc đã chạy rồi.
 

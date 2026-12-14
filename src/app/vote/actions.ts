@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
 import { getPoll } from "@/lib/polls";
-import { isLocked } from "@/lib/poll-utils";
+import { isLocked, nextVoteTimes, type SeatVote } from "@/lib/poll-utils";
 
 export interface VoteInput {
   pollId: string;
@@ -28,14 +28,24 @@ export async function castVoteAction(input: VoteInput): Promise<{ ok: boolean; e
   const code = String(input.code ?? "").trim().toUpperCase();
   const { data: player } = await db().from("players").select("id, is_active").eq("short_code", code).maybeSingle();
   if (!player || !player.is_active) return { ok: false, error: "Không tìm thấy tên của bạn, hãy chọn lại tên." };
+  const { data: prev } = await db()
+    .from("poll_votes")
+    .select("player_id, answer, guests_m, guests_f, updated_at, yes_at, guests_m_at, guests_f_at")
+    .eq("poll_id", poll.id)
+    .eq("player_id", player.id)
+    .maybeSingle();
+  const now = new Date().toISOString();
+  const guestsM = input.answer === "yes" ? gm : 0;
+  const guestsF = input.answer === "yes" ? gf : 0;
   const row = {
     poll_id: poll.id,
     player_id: player.id,
     answer: input.answer,
-    guests_m: input.answer === "yes" ? gm : 0,
-    guests_f: input.answer === "yes" ? gf : 0,
+    guests_m: guestsM,
+    guests_f: guestsF,
+    ...nextVoteTimes((prev as SeatVote | null) ?? null, input.answer, guestsM, guestsF, now),
     updated_by: `nguoi-choi:${code}`,
-    updated_at: new Date().toISOString(),
+    updated_at: now,
   };
   const { error } = await db().from("poll_votes").upsert(row, { onConflict: "poll_id,player_id" });
   if (error) return { ok: false, error: error.message };

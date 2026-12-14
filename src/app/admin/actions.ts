@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { computeSession } from "@/lib/calc";
 import { getPlayers, getSessionDetail, loadLedger } from "@/lib/data";
 import { isSimilarName } from "@/lib/names";
+import { planSeats, pollCutoff, type SeatVote } from "@/lib/poll-utils";
 import { toCalcInput } from "@/lib/session-input";
 import { db } from "@/lib/supabase";
 import type { SessionPayload, TemplateInput, TemplateItem } from "@/lib/types";
@@ -56,6 +57,8 @@ export async function saveSessionAction(payload: SessionPayload, close: boolean)
     } else if (!p.hostPlayerId || !byId.has(p.hostPlayerId)) {
       errors.push("Khách chưa có người mời.");
     }
+    const fee = p.fixedShare ?? null;
+    if (fee !== null && (p.playerId || !isInt(fee) || fee < 0)) errors.push("Giá riêng của khách không hợp lệ.");
   }
 
   const items = payload.items.filter((i) => i.amount !== 0);
@@ -101,6 +104,7 @@ export async function saveSessionAction(payload: SessionPayload, close: boolean)
       guest_label: x.guestLabel,
       gender: x.gender,
       share_amount: close ? calc.shareByParticipant[x.pkey] ?? 0 : null,
+      fixed_share: x.playerId ? null : x.fixedShare ?? null,
     })),
     items: items.map((i, idx) => ({
       position: idx,
@@ -148,6 +152,7 @@ export async function createSessionAction(formData: FormData) {
   };
   let templateId: string | null = null;
   let pollId: string | null = null;
+  let pollLockedAt: string | null = null;
 
   const memberRows = (ids: string[]) =>
     [...new Set(ids)]
@@ -181,13 +186,15 @@ export async function createSessionAction(formData: FormData) {
     if (!poll) redirect("/admin/vote");
     if (poll.session_id) redirect(`/admin/buoi/${poll.session_id}`);
     pollId = poll.id;
+    pollLockedAt = poll.locked_at ?? null;
     const { data: votes } = await db()
       .from("poll_votes")
-      .select("player_id, guests_m, guests_f, updated_at")
+      .select("player_id, answer, guests_m, guests_f, updated_at, yes_at, guests_m_at, guests_f_at")
       .eq("poll_id", id)
-      .eq("answer", "yes")
-      .order("updated_at");
-    const going = (votes ?? []).filter((v) => active.has(v.player_id));
+      .eq("answer", "yes");
+    const plan = planSeats((votes ?? []) as SeatVote[], poll.max_slots ?? null, pollCutoff(poll));
+    const extras = new Set(formData.getAll("extra").map(String));
+    const seats = [...plan.confirmed, ...plan.waitlist.filter((s) => extras.has(s.key))].filter((s) => active.has(s.playerId));
     if (poll.template_id) {
       const { data: t } = await db().from("session_templates").select("*").eq("id", poll.template_id).maybeSingle();
       if (t) {
@@ -200,11 +207,8 @@ export async function createSessionAction(formData: FormData) {
     payload.session_date = poll.session_date;
     payload.title = poll.title ?? "";
     payload.participants = [
-      ...memberRows(going.map((v) => v.player_id)),
-      ...going.flatMap((v) => [
-        ...Array.from({ length: Number(v.guests_m) }, (_, i) => ({ pkey: `g:${v.player_id}:m${i}`, host_player_id: v.player_id, gender: "M" })),
-        ...Array.from({ length: Number(v.guests_f) }, (_, i) => ({ pkey: `g:${v.player_id}:f${i}`, host_player_id: v.player_id, gender: "F" })),
-      ]),
+      ...memberRows(seats.filter((s) => !s.guest).map((s) => s.playerId)),
+      ...seats.filter((s) => s.guest).map((s) => ({ pkey: s.key, host_player_id: s.playerId, gender: s.guest })),
     ];
   } else if (from === "previous") {
     const { data: prev } = await db()
@@ -235,7 +239,7 @@ export async function createSessionAction(formData: FormData) {
   if (pollId) {
     await db()
       .from("polls")
-      .update({ session_id: data, status: "done", updated_at: new Date().toISOString() })
+      .update({ session_id: data, status: "done", locked_at: pollLockedAt ?? new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("id", pollId);
   }
   done();
@@ -308,6 +312,8 @@ export async function updateTemplateMetaAction(formData: FormData) {
   const voteAuto = formData.get("vote_auto") === "1";
   const leadDays = Number(formData.get("vote_lead_days") ?? 2);
   const closeHours = Number(formData.get("vote_close_hours") ?? 3);
+  const slotsRaw = String(formData.get("vote_max_slots") ?? "").trim();
+  const maxSlots = slotsRaw === "" ? null : Number(slotsRaw);
   if (
     !UUID_RE.test(id) ||
     !name ||
@@ -315,7 +321,8 @@ export async function updateTemplateMetaAction(formData: FormData) {
     (weekday !== null && !(isInt(weekday) && weekday >= 0 && weekday <= 6)) ||
     (startTime && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(startTime)) ||
     !(isInt(leadDays) && leadDays >= 0 && leadDays <= 6) ||
-    !(isInt(closeHours) && closeHours >= 0 && closeHours <= 72)
+    !(isInt(closeHours) && closeHours >= 0 && closeHours <= 72) ||
+    (maxSlots !== null && !(isInt(maxSlots) && maxSlots >= 1 && maxSlots <= 200))
   ) {
     redirect("/admin/buoi/mau?loi=du-lieu");
   }
@@ -329,6 +336,7 @@ export async function updateTemplateMetaAction(formData: FormData) {
       vote_auto: voteAuto,
       vote_lead_days: leadDays,
       vote_close_hours: closeHours,
+      vote_max_slots: maxSlots,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);

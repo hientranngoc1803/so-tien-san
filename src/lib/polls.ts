@@ -3,12 +3,12 @@ import { db } from "./supabase";
 import { addDays, todayVN } from "./money";
 import { autoClosesAt, daysBetween, nextOnOrAfter, type Poll, type PollVote } from "./poll-utils";
 
-const POLL_COLS = "id, template_id, session_date, start_time, title, note, closes_at, status, session_id, created_at";
+const POLL_COLS = "id, template_id, session_date, start_time, title, note, closes_at, status, session_id, max_slots, locked_at, created_at";
 
 export async function ensureAutoPolls(): Promise<void> {
   const { data, error } = await db()
     .from("session_templates")
-    .select("id, name, weekday, start_time, vote_lead_days, vote_close_hours")
+    .select("id, name, weekday, start_time, vote_lead_days, vote_close_hours, vote_max_slots")
     .eq("vote_auto", true)
     .not("weekday", "is", null);
   if (error || !data?.length) return;
@@ -26,6 +26,7 @@ export async function ensureAutoPolls(): Promise<void> {
       start_time: t.start_time,
       title: t.name,
       closes_at: closesAt,
+      max_slots: t.vote_max_slots ?? null,
       created_by: "auto",
     });
   }
@@ -55,7 +56,7 @@ export async function getVotes(pollIds: string[]): Promise<PollVote[]> {
   if (!pollIds.length) return [];
   const { data, error } = await db()
     .from("poll_votes")
-    .select("poll_id, player_id, answer, guests_m, guests_f, updated_by, updated_at")
+    .select("poll_id, player_id, answer, guests_m, guests_f, updated_by, updated_at, yes_at, guests_m_at, guests_f_at")
     .in("poll_id", pollIds)
     .order("updated_at");
   if (error) throw new Error(error.message);

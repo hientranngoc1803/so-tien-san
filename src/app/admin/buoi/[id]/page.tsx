@@ -48,6 +48,7 @@ export default async function AdminSessionPage({
         hostPlayerId: p.host_player_id,
         guestLabel: p.guest_label ?? "",
         gender: p.gender,
+        fixedShare: p.fixed_share === null || p.fixed_share === undefined ? null : Number(p.fixed_share),
       })),
       items: detail.items.map((i) => ({
         key: `i${i.id}`,

@@ -142,7 +142,7 @@ export async function loadLedger(): Promise<LedgerBundle> {
 export async function getTemplates(): Promise<SessionTemplate[]> {
   const { data, error } = await db()
     .from("session_templates")
-    .select("id, name, weekday, female_mode, female_value, player_ids, items, start_time, vote_auto, vote_lead_days, vote_close_hours, updated_at")
+    .select("id, name, weekday, female_mode, female_value, player_ids, items, start_time, vote_auto, vote_lead_days, vote_close_hours, vote_max_slots, updated_at")
     .order("weekday", { ascending: true, nullsFirst: false })
     .order("name");
   if (error) throw new Error(error.message);

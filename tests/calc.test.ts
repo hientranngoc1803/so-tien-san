@@ -120,3 +120,77 @@ test("khoan ca nhan cong vao dung nguoi, khong lam tron", () => {
   assert.equal(r.chargesByPlayer["M2"].total, 68000);
   assert.equal(r.roundingDiff, 3000);
 });
+
+function guest(key: string, gender: "M" | "F", host: string, fixedShare: number | null = null): CalcParticipant {
+  return { key, gender, billedTo: host, label: "Khách", fixedShare };
+}
+
+test("khach co gia rieng tru truoc, con lai chia nguoi choi", () => {
+  const input = session(480000, 6, 2, "discount", 20000);
+  input.participants.push(guest("v1", "M", "OWNER", 80000), guest("v2", "M", "OWNER", 80000), guest("g3", "F", "M0", 60000));
+  const r = computeSession(input);
+  assert.equal(r.ok, true);
+  assert.equal(r.maleShare, 38000);
+  assert.equal(r.femaleShare, 18000);
+  assert.equal(r.shareByParticipant["v1"], 80000);
+  assert.equal(r.shareByParticipant["g3"], 60000);
+  assert.equal(r.chargesByPlayer["OWNER"].total, 160000);
+  assert.equal(r.chargesByPlayer["M0"].total, 98000);
+  assert.equal(r.sharedTotal, 480000);
+  assert.equal(r.roundingDiff, 4000);
+  assert.equal(r.totalDue, 484000);
+  assert.equal(r.maleCount, 8);
+  assert.equal(r.explanation[0], "3 khách trả giá riêng: 2 × 80.000 đ + 60.000 đ = 220.000 đ.");
+  assert.equal(r.explanation[1], "Còn 480.000 đ − 220.000 đ = 260.000 đ chia cho người chơi.");
+});
+
+test("vang lai va khach cung gioi co gia khac nhau, khach khong nhap gia thi chia deu", () => {
+  const input = session(400000, 3, 0);
+  input.participants.push(guest("vl", "M", "OWNER", 100000), guest("gm", "M", "M0"));
+  const r = computeSession(input);
+  assert.equal(r.maleShare, 75000);
+  assert.equal(r.shareByParticipant["vl"], 100000);
+  assert.equal(r.shareByParticipant["gm"], 75000);
+  assert.equal(r.chargesByPlayer["M0"].total, 150000);
+  assert.equal(r.roundingDiff, 0);
+});
+
+test("tien khach du chi phi -> nguoi choi tra 0, chu san nhan phan du", () => {
+  const input = session(300000, 3, 0);
+  input.participants.push(...["a", "b", "c", "d"].map((k) => guest(k, "M", "OWNER", 80000)));
+  const r = computeSession(input);
+  assert.equal(r.ok, true);
+  assert.equal(r.maleShare, 0);
+  assert.equal(r.roundingDiff, 20000);
+  assert.ok(r.explanation.includes("Tiền khách đã đủ chi phí chung, người chơi không phải góp phần chung."));
+});
+
+test("chi co khach gia rieng -> chu san bu phan thieu", () => {
+  const input = session(300000, 0, 0);
+  input.participants = ["a", "b", "c"].map((k) => guest(k, "M", "OWNER", 80000));
+  const r = computeSession(input);
+  assert.equal(r.ok, true);
+  assert.equal(r.maleShare, null);
+  assert.equal(r.totalDue, 240000);
+  assert.equal(r.roundingDiff, -60000);
+});
+
+test("khong nhap gia rieng -> tinh nhu cu", () => {
+  const input = session(500000, 0, 0);
+  input.participants = [
+    { key: "van", gender: "M", billedTo: "VAN", label: "Suất nam" },
+    guest("g1", "M", "VAN"),
+    guest("g2", "M", "VAN"),
+    guest("g3", "M", "VAN"),
+    { key: "a", gender: "M", billedTo: "A", label: "Suất nam" },
+  ];
+  const r = computeSession(input);
+  assert.equal(r.maleShare, 100000);
+  assert.equal(r.chargesByPlayer["VAN"].total, 400000);
+});
+
+test("gia rieng le 500 -> loi", () => {
+  const input = session(300000, 2, 0);
+  input.participants.push(guest("g", "M", "OWNER", 80500));
+  assert.equal(computeSession(input).ok, false);
+});

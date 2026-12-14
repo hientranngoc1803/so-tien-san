@@ -134,7 +134,10 @@ export default function SessionSummary({
                       {pl && linkPlayers ? <Link href={`/so/${pl.short_code}`}>{pl.display_name}</Link> : partName(p)}
                     </td>
                     <td>{p.gender === "M" ? "Nam" : "Nữ"}</td>
-                    <td className="num">{vnd(p.share_amount ?? 0)}</td>
+                    <td className="num">
+                      {vnd(p.share_amount ?? 0)}
+                      {p.fixed_share !== null && p.fixed_share !== undefined && <span className="muted small"> (giá riêng)</span>}
+                    </td>
                   </tr>
                 );
               })}

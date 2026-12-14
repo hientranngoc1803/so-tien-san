@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getPlayers } from "@/lib/data";
 import { todayVN } from "@/lib/money";
 import { ensureAutoPolls, getExpectedPlayers, getPollsFrom, getVotes } from "@/lib/polls";
-import { formatVnStamp, isLocked, pollHeading, statusLabel } from "@/lib/poll-utils";
+import { formatVnStamp, isLocked, membersFull, planSeats, pollCutoff, pollHeading, seatLabel, slotsText, statusLabel, type Seat } from "@/lib/poll-utils";
 import VoteBoard, { type BoardPoll } from "@/components/VoteBoard";
 import ThemeMenu from "@/components/ThemeMenu";
 import InstallBanner from "@/components/InstallBanner";
@@ -32,15 +32,29 @@ export default async function VotePage() {
   const board: BoardPoll[] = polls.map((p) => {
     const mine = votes.filter((v) => v.poll_id === p.id && byId.has(v.player_id));
     const voted = new Set(mine.map((v) => v.player_id));
+    const locked = isLocked(p, now);
+    const plan = planSeats(mine, p.max_slots, pollCutoff(p));
+    const seat = (x: Seat) => ({
+      key: x.key,
+      code: byId.get(x.playerId)!.short_code,
+      label: seatLabel(x, labelOf(x.playerId)),
+      guest: Boolean(x.guest),
+    });
     return {
       id: p.id,
       heading: pollHeading(p),
       title: p.title,
       note: p.note,
       statusText: statusLabel(p, now),
-      locked: isLocked(p, now),
+      locked,
       cancelled: p.status === "cancelled",
       closesText: p.closes_at ? formatVnStamp(p.closes_at) : null,
+      maxSlots: p.max_slots,
+      slotsText: slotsText(plan),
+      memberFull: membersFull(plan),
+      provisional: p.max_slots !== null && !locked,
+      seats: plan.confirmed.map(seat),
+      waitlist: plan.waitlist.map(seat),
       votes: mine.map((v) => ({
         code: byId.get(v.player_id)!.short_code,
         name: labelOf(v.player_id),

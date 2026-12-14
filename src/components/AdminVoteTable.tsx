@@ -13,6 +13,7 @@ export interface AdminVoteRow {
   guestsF: number;
   expected: boolean;
   byAdmin: boolean;
+  seatText: string;
 }
 
 const RANK = { yes: 0, no: 1 } as const;
@@ -66,6 +67,7 @@ export default function AdminVoteTable({ pollId, rows }: { pollId: string; rows:
                 {r.name}
                 {r.byAdmin && <span className="muted small"> · QL ghi</span>}
                 {!r.answer && r.expected && <span className="muted small"> · chưa vote</span>}
+                {r.seatText && <span className="muted small"> · {r.seatText}</span>}
               </span>
               <span className="spacer" />
               {r.answer === "yes" && (

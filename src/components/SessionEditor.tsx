@@ -30,6 +30,7 @@ interface GuestDraft {
   hostPlayerId: string;
   gender: Gender;
   guestLabel: string;
+  feeText: string;
 }
 
 const DEFAULT_SHARED = ["Tiền sân", "Tiền cầu", "Tiền nước"];
@@ -80,7 +81,13 @@ export default function SessionEditor({
   const [guests, setGuests] = useState<GuestDraft[]>(
     initial.participants
       .filter((p) => !p.playerId)
-      .map((p) => ({ pkey: p.pkey, hostPlayerId: p.hostPlayerId!, gender: p.gender, guestLabel: p.guestLabel ?? "" })),
+      .map((p) => ({
+        pkey: p.pkey,
+        hostPlayerId: p.hostPlayerId!,
+        gender: p.gender,
+        guestLabel: p.guestLabel ?? "",
+        feeText: p.fixedShare === null || p.fixedShare === undefined ? "" : String(p.fixedShare),
+      })),
   );
   const [items, setItems] = useState<ItemDraft[]>(() => {
     const list: ItemDraft[] = initial.items.map((i) => ({
@@ -115,6 +122,7 @@ export default function SessionEditor({
   const [guestCount, setGuestCount] = useState("1");
   const [guestGender, setGuestGender] = useState<Gender>("M");
   const [guestNote, setGuestNote] = useState("");
+  const [guestFee, setGuestFee] = useState("");
   const [busy, setBusy] = useState(false);
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [message, setMessage] = useState("");
@@ -174,7 +182,14 @@ export default function SessionEditor({
     overrideReason: ovReason,
     participants: [
       ...members.map((m) => ({ pkey: m.pkey, playerId: m.playerId, hostPlayerId: null, guestLabel: "", gender: m.gender })),
-      ...guests.map((g) => ({ pkey: g.pkey, playerId: null, hostPlayerId: g.hostPlayerId, guestLabel: g.guestLabel, gender: g.gender })),
+      ...guests.map((g) => ({
+        pkey: g.pkey,
+        playerId: null,
+        hostPlayerId: g.hostPlayerId,
+        guestLabel: g.guestLabel,
+        gender: g.gender,
+        fixedShare: parseOptional(g.feeText, `Giá riêng của ${guestLabel(nameOf(g.hostPlayerId), g.guestLabel)}`),
+      })),
     ],
     items: items.map((i) => ({
       key: i.key,
@@ -210,18 +225,20 @@ export default function SessionEditor({
       },
     ]);
 
-  const addGuests = () => {
+  const addGuests = (host: string) => {
     const n = Math.max(1, Math.min(20, parseInt(guestCount, 10) || 1));
-    if (!guestHost) return;
+    if (!host) return;
     const add: GuestDraft[] = Array.from({ length: n }, () => ({
       pkey: rid("g:"),
-      hostPlayerId: guestHost,
+      hostPlayerId: host,
       gender: guestGender,
-      guestLabel: guestNote.trim(),
+      guestLabel: guestNote.trim() || (host === courtOwnerId ? "Vãng lai" : ""),
+      feeText: guestFee.trim(),
     }));
     setGuests([...guests, ...add]);
     setGuestCount("1");
     setGuestNote("");
+    setGuestFee("");
   };
 
   const submit = async (close: boolean) => {
@@ -425,16 +442,38 @@ export default function SessionEditor({
             Ghi chú (tuỳ chọn)
             <input type="text" value={guestNote} onChange={(e) => setGuestNote(e.target.value)} placeholder="VD: bạn cùng công ty" />
           </label>
-          <button type="button" onClick={addGuests} disabled={!guestHost} style={{ flex: "0 0 auto" }}>
+          <label style={{ flex: "0 1 150px" }}>
+            Giá riêng (tuỳ chọn)
+            <input type="text" inputMode="numeric" value={guestFee} onChange={(e) => setGuestFee(e.target.value)} placeholder="Trống = chia đều" />
+          </label>
+          <button type="button" onClick={() => addGuests(guestHost)} disabled={!guestHost} style={{ flex: "0 0 auto" }}>
             Thêm khách
           </button>
+          {courtOwnerId && (
+            <button type="button" onClick={() => addGuests(courtOwnerId)} style={{ flex: "0 0 auto" }} title="Khách của chủ sân, trả tiền thẳng cho chủ sân">
+              + Vãng lai
+            </button>
+          )}
         </div>
+        <p className="muted small" style={{ margin: "4px 0 0" }}>
+          Giá riêng: khách trả đúng số tiền đó, được trừ vào chi phí chung trước khi chia cho người chơi; để trống thì khách chia đều như mọi
+          người. Vãng lai là khách của chủ sân: trả tiền thẳng cho chủ sân, không ghi nợ ai.
+        </p>
         {guests.length > 0 && (
           <div style={{ marginTop: 8 }}>
             {guests.map((g) => (
               <div key={g.pkey} className="hstack line-item">
                 <span>{guestLabel(nameOf(g.hostPlayerId), g.guestLabel)}</span>
                 <span className="muted small">{g.gender === "M" ? "Nam" : "Nữ"}</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={g.feeText}
+                  onChange={(e) => setGuests(guests.map((x) => (x.pkey === g.pkey ? { ...x, feeText: e.target.value } : x)))}
+                  placeholder="Giá riêng (trống = chia đều)"
+                  aria-label="Giá riêng của khách"
+                  style={{ maxWidth: 200 }}
+                />
                 <span className="spacer" />
                 <button type="button" className="link danger" onClick={() => setGuests(guests.filter((x) => x.pkey !== g.pkey))}>
                   Bỏ

@@ -40,6 +40,7 @@ export interface ParticipantRow {
   guest_label: string | null;
   gender: Gender;
   share_amount: number | null;
+  fixed_share: number | null;
 }
 
 export interface ItemRow {
@@ -89,6 +90,7 @@ export interface SessionTemplate {
   vote_auto: boolean;
   vote_lead_days: number;
   vote_close_hours: number;
+  vote_max_slots: number | null;
   updated_at: string;
 }
 
@@ -120,6 +122,7 @@ export interface SessionPayload {
     hostPlayerId: string | null;
     guestLabel: string;
     gender: Gender;
+    fixedShare?: number | null;
   }[];
   items: {
     key: string;

@@ -12,6 +12,7 @@ export interface CalcParticipant {
   gender: Gender;
   billedTo: string;
   label: string;
+  fixedShare?: number | null;
 }
 
 export interface CalcItem {
@@ -126,13 +127,17 @@ function tentativeText(n: number): string {
 export function computeSession(input: CalcInput): CalcResult {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const males = input.participants.filter((p) => p.gender === "M");
-  const females = input.participants.filter((p) => p.gender === "F");
-  const N = males.length;
-  const F = females.length;
+  const feeOf = (p: CalcParticipant): number | null => p.fixedShare ?? null;
+  const fixedGuests = input.participants.filter((p) => feeOf(p) !== null);
+  const splitters = input.participants.filter((p) => feeOf(p) === null);
+  const N = splitters.filter((p) => p.gender === "M").length;
+  const F = splitters.filter((p) => p.gender === "F").length;
   const P = N + F;
   const shared = input.items.filter((i) => i.kind === "shared");
-  const C = shared.reduce((s, i) => s + i.amount, 0);
+  const total = shared.reduce((s, i) => s + i.amount, 0);
+  const guestTotal = fixedGuests.reduce((s, p) => s + (feeOf(p) ?? 0), 0);
+  const C = Math.max(total - guestTotal, 0);
+  const covered = guestTotal > 0 && guestTotal >= total;
   const femaleValue = F > 0 ? input.femaleValue : 0;
   const mode = input.femaleMode;
 
@@ -143,12 +148,37 @@ export function computeSession(input: CalcInput): CalcResult {
   let manual = false;
   const explanation: string[] = [];
 
-  if (P === 0) errors.push("Chưa chọn người chơi nào.");
+  if (input.participants.length === 0) errors.push("Chưa chọn người chơi nào.");
+  if (fixedGuests.some((p) => (feeOf(p) ?? 0) < 0 || (feeOf(p) ?? 0) % STEP !== 0)) {
+    errors.push("Giá riêng của khách phải từ 0 và theo bước 1.000 đ.");
+  }
   if (shared.some((i) => i.amount < 0)) errors.push("Chi phí chung không được âm.");
   if (femaleValue < 0) errors.push("Mức giảm hoặc suất nữ không được âm.");
   if (femaleValue % STEP !== 0) errors.push("Mức giảm hoặc suất nữ phải theo bước 1.000 đ.");
 
-  if (P > 0 && errors.length === 0) {
+  if (fixedGuests.length > 0 && errors.length === 0) {
+    const byFee = new Map<number, number>();
+    fixedGuests.forEach((p) => byFee.set(feeOf(p) ?? 0, (byFee.get(feeOf(p) ?? 0) ?? 0) + 1));
+    const parts = [...byFee.entries()].sort((a, b) => b[0] - a[0]).map(([fee, n]) => (n > 1 ? `${n} × ${vnd(fee)}` : vnd(fee)));
+    explanation.push(
+      fixedGuests.length === 1
+        ? `1 khách trả giá riêng ${vnd(guestTotal)}.`
+        : `${fixedGuests.length} khách trả giá riêng: ${parts.join(" + ")} = ${vnd(guestTotal)}.`,
+    );
+    if (P > 0) {
+      explanation.push(
+        covered
+          ? "Tiền khách đã đủ chi phí chung, người chơi không phải góp phần chung."
+          : `Còn ${vnd(total)} − ${vnd(guestTotal)} = ${vnd(C)} chia cho người chơi.`,
+      );
+    }
+  }
+
+  const canSplit = P > 0 && errors.length === 0;
+  if (canSplit && covered) {
+    maleShare = N > 0 ? 0 : null;
+    femaleShare = F > 0 ? 0 : null;
+  } else if (canSplit) {
     if (N > 0) {
       let r: RoundResult | null;
       if (mode === "discount") {
@@ -187,7 +217,9 @@ export function computeSession(input: CalcInput): CalcResult {
         sharedDiff = r.diff;
       }
     }
+  }
 
+  if (canSplit) {
     const ov = input.override;
     if (ov && ((ov.male !== null && ov.male !== undefined && N > 0) || (ov.female !== null && ov.female !== undefined && F > 0))) {
       manual = true;
@@ -230,8 +262,13 @@ export function computeSession(input: CalcInput): CalcResult {
   const chargesByPlayer: Record<string, { total: number; parts: ChargePart[] }> = {};
   const creditsByPlayer: Record<string, { total: number; parts: ChargePart[] }> = {};
 
+  if (input.participants.length > 0 && errors.length === 0) {
+    if (P === 0) sharedDiff = -C;
+    sharedDiff += C - total + guestTotal;
+  }
+
   for (const p of input.participants) {
-    const share = p.gender === "M" ? maleShare : femaleShare;
+    const share = feeOf(p) ?? (p.gender === "M" ? maleShare : femaleShare);
     if (share === null) continue;
     shareByParticipant[p.key] = share;
     addPart(chargesByPlayer, p.billedTo, p.label, share);
@@ -272,7 +309,7 @@ export function computeSession(input: CalcInput): CalcResult {
 
   const groupDiff = groups.reduce((s, g) => s + g.diff, 0);
   const roundingDiff = sharedDiff + groupDiff;
-  if (P > 0 && errors.length === 0) {
+  if (input.participants.length > 0 && errors.length === 0) {
     if (roundingDiff > 0) explanation.push(`Chủ sân nhận chênh lệch ${vnd(roundingDiff)}.`);
     else if (roundingDiff < 0) explanation.push(`Chủ sân bù ${vnd(-roundingDiff)}.`);
     else explanation.push("Không có chênh lệch.");
@@ -284,9 +321,9 @@ export function computeSession(input: CalcInput): CalcResult {
     ok: errors.length === 0,
     errors,
     warnings,
-    maleCount: N,
-    femaleCount: F,
-    sharedTotal: C,
+    maleCount: input.participants.filter((p) => p.gender === "M").length,
+    femaleCount: input.participants.filter((p) => p.gender === "F").length,
+    sharedTotal: total,
     tentative,
     maleShare,
     femaleShare,

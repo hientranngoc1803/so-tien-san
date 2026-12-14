@@ -549,3 +549,93 @@ pre.summary {
   border-color: var(--accent);
   color: var(--accent-text);
 }
+
+.vote-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.vote-btn {
+  padding: 14px 10px;
+  font-size: 1.13rem;
+  font-weight: 600;
+}
+
+.vote-btn.yes.on {
+  background: var(--credit);
+  border-color: var(--credit);
+  color: #ffffff;
+}
+
+.vote-btn.no.on {
+  background: var(--debt);
+  border-color: var(--debt);
+  color: #ffffff;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper button {
+  padding: 2px 10px;
+  min-width: 34px;
+}
+
+.seg-sm {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.seg-sm button {
+  padding: 3px 10px;
+}
+
+.seg-sm button.on-yes {
+  background: var(--credit);
+  border-color: var(--credit);
+  color: #ffffff;
+}
+
+.seg-sm button.on-no {
+  background: var(--debt);
+  border-color: var(--debt);
+  color: #ffffff;
+}
+
+.test-strip {
+  background: #b42318;
+  color: #ffffff;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  letter-spacing: 0.02em;
+}
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-icon {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 0.8rem;
+}

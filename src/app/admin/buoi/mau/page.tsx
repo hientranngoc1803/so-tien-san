@@ -18,7 +18,8 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
         <span className="spacer" />
         <Link href="/admin/buoi">← Danh sách buổi</Link>
       </div>
-      {sp.loi === "du-lieu" && <div className="alert error">Tên hoặc thứ không hợp lệ.</div>}
+      {sp.loi === "du-lieu" && <div className="alert error">Tên, thứ hoặc giờ không hợp lệ.</div>}
+      {sp.loi === "tu-dong" && <div className="alert error">Muốn tự mở vote thì mẫu cần có thứ chơi cố định.</div>}
       <div className="alert warn">
         Sửa danh sách người hoặc số tiền của mẫu: bấm <strong>Tạo buổi</strong> từ mẫu, chỉnh lại, rồi ở cuối trang buổi chọn{" "}
         <strong>Lưu thành mẫu → Ghi đè</strong>. Xoá buổi nháp nếu chỉ muốn sửa mẫu.
@@ -36,26 +37,62 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           .sort((a, b) => a.localeCompare(b, "vi"));
         return (
           <div key={t.id} className="card stack">
-            <form action={updateTemplateMetaAction} className="row">
+            <form action={updateTemplateMetaAction} className="stack">
               <input type="hidden" name="id" value={t.id} />
-              <label>
-                Tên mẫu
-                <input type="text" name="name" defaultValue={t.name} required maxLength={80} />
-              </label>
-              <label style={{ flex: "0 1 160px" }}>
-                Thứ chơi
-                <select name="weekday" defaultValue={t.weekday === null ? "" : String(t.weekday)}>
-                  <option value="">Không cố định</option>
-                  {WEEKDAYS.map((w, i) => (
-                    <option key={i} value={i}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" style={{ flex: "0 0 auto" }}>
-                Lưu
-              </button>
+              <div className="row">
+                <label>
+                  Tên mẫu
+                  <input type="text" name="name" defaultValue={t.name} required maxLength={80} />
+                </label>
+                <label style={{ flex: "0 1 160px" }}>
+                  Thứ chơi
+                  <select name="weekday" defaultValue={t.weekday === null ? "" : String(t.weekday)}>
+                    <option value="">Không cố định</option>
+                    {WEEKDAYS.map((w, i) => (
+                      <option key={i} value={i}>
+                        {w}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ flex: "0 1 120px" }}>
+                  Giờ bắt đầu
+                  <input
+                    type="text"
+                    name="start_time"
+                    defaultValue={t.start_time ?? ""}
+                    placeholder="VD: 19:00"
+                    pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+                  />
+                </label>
+              </div>
+              <div className="row">
+                <label className="inline" style={{ flex: "0 1 auto" }}>
+                  <input type="checkbox" name="vote_auto" value="1" defaultChecked={t.vote_auto} />
+                  Tự mở vote
+                </label>
+                <label style={{ flex: "0 1 150px" }}>
+                  Mở trước
+                  <select name="vote_lead_days" defaultValue={String(t.vote_lead_days)}>
+                    {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                      <option key={n} value={n}>
+                        {n === 0 ? "Trong ngày" : `${n} ngày`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ flex: "0 1 190px" }}>
+                  Khoá vote trước giờ chơi (giờ)
+                  <input type="text" inputMode="numeric" name="vote_close_hours" defaultValue={String(t.vote_close_hours)} pattern="[0-9]{1,2}" />
+                </label>
+                <button type="submit" style={{ flex: "0 0 auto" }}>
+                  Lưu
+                </button>
+              </div>
+              <p className="muted small" style={{ margin: 0 }}>
+                Bật tự mở vote: hệ thống tự mở vote cho buổi kế tiếp đúng số ngày đã chọn, khoá trước giờ chơi theo số giờ trên (cần nhập giờ
+                bắt đầu; không có giờ thì bạn tự khoá ở trang Vote).
+              </p>
             </form>
             <div className="small">
               <strong>{people.length} người:</strong> <span className="muted">{people.join(", ") || "—"}</span>

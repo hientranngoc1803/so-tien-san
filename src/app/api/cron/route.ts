@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/supabase";
 import { dumpAll } from "@/lib/backup";
+import { ensureAutoPolls } from "@/lib/polls";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,7 @@ export async function GET(request: NextRequest) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
+  await ensureAutoPolls();
   const dump = await dumpAll();
   const storage = db().storage;
   const { data: buckets } = await storage.listBuckets();

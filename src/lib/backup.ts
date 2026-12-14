@@ -9,6 +9,8 @@ export const BACKUP_TABLES = [
   "sessions",
   "session_participants",
   "session_items",
+  "polls",
+  "poll_votes",
   "transactions",
   "audit_log",
 ];

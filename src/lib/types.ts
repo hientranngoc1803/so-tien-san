@@ -85,6 +85,10 @@ export interface SessionTemplate {
   female_value: number;
   player_ids: string[];
   items: TemplateItem[];
+  start_time: string | null;
+  vote_auto: boolean;
+  vote_lead_days: number;
+  vote_close_hours: number;
   updated_at: string;
 }
 

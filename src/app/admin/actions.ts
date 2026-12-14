@@ -147,6 +147,7 @@ export async function createSessionAction(formData: FormData) {
     items: [],
   };
   let templateId: string | null = null;
+  let pollId: string | null = null;
 
   const memberRows = (ids: string[]) =>
     [...new Set(ids)]
@@ -173,6 +174,38 @@ export async function createSessionAction(formData: FormData) {
     payload.female_value = t.female_value;
     payload.participants = memberRows(t.player_ids ?? []);
     payload.items = itemRows((t.items ?? []) as TemplateItem[]);
+  } else if (from.startsWith("poll:")) {
+    const id = from.slice("poll:".length);
+    if (!UUID_RE.test(id)) redirect("/admin/vote");
+    const { data: poll } = await db().from("polls").select("*").eq("id", id).maybeSingle();
+    if (!poll) redirect("/admin/vote");
+    if (poll.session_id) redirect(`/admin/buoi/${poll.session_id}`);
+    pollId = poll.id;
+    const { data: votes } = await db()
+      .from("poll_votes")
+      .select("player_id, guests_m, guests_f, updated_at")
+      .eq("poll_id", id)
+      .eq("answer", "yes")
+      .order("updated_at");
+    const going = (votes ?? []).filter((v) => active.has(v.player_id));
+    if (poll.template_id) {
+      const { data: t } = await db().from("session_templates").select("*").eq("id", poll.template_id).maybeSingle();
+      if (t) {
+        templateId = t.id;
+        payload.female_mode = t.female_mode;
+        payload.female_value = t.female_value;
+        payload.items = itemRows((t.items ?? []) as TemplateItem[]);
+      }
+    }
+    payload.session_date = poll.session_date;
+    payload.title = poll.title ?? "";
+    payload.participants = [
+      ...memberRows(going.map((v) => v.player_id)),
+      ...going.flatMap((v) => [
+        ...Array.from({ length: Number(v.guests_m) }, (_, i) => ({ pkey: `g:${v.player_id}:m${i}`, host_player_id: v.player_id, gender: "M" })),
+        ...Array.from({ length: Number(v.guests_f) }, (_, i) => ({ pkey: `g:${v.player_id}:f${i}`, host_player_id: v.player_id, gender: "F" })),
+      ]),
+    ];
   } else if (from === "previous") {
     const { data: prev } = await db()
       .from("sessions")
@@ -199,6 +232,12 @@ export async function createSessionAction(formData: FormData) {
   const { data, error } = await db().rpc("save_session", { p: payload, p_actor: admin.email, p_close: false });
   if (error) throw new Error(error.message);
   if (templateId) await db().from("sessions").update({ template_id: templateId }).eq("id", data);
+  if (pollId) {
+    await db()
+      .from("polls")
+      .update({ session_id: data, status: "done", updated_at: new Date().toISOString() })
+      .eq("id", pollId);
+  }
   done();
   redirect(`/admin/buoi/${data}`);
 }
@@ -265,12 +304,33 @@ export async function updateTemplateMetaAction(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   const wd = String(formData.get("weekday") ?? "");
   const weekday = wd === "" ? null : Number(wd);
-  if (!UUID_RE.test(id) || !name || name.length > 80 || (weekday !== null && !(isInt(weekday) && weekday >= 0 && weekday <= 6))) {
+  const startTime = String(formData.get("start_time") ?? "").trim();
+  const voteAuto = formData.get("vote_auto") === "1";
+  const leadDays = Number(formData.get("vote_lead_days") ?? 2);
+  const closeHours = Number(formData.get("vote_close_hours") ?? 3);
+  if (
+    !UUID_RE.test(id) ||
+    !name ||
+    name.length > 80 ||
+    (weekday !== null && !(isInt(weekday) && weekday >= 0 && weekday <= 6)) ||
+    (startTime && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(startTime)) ||
+    !(isInt(leadDays) && leadDays >= 0 && leadDays <= 6) ||
+    !(isInt(closeHours) && closeHours >= 0 && closeHours <= 72)
+  ) {
     redirect("/admin/buoi/mau?loi=du-lieu");
   }
+  if (voteAuto && weekday === null) redirect("/admin/buoi/mau?loi=tu-dong");
   const { error } = await db()
     .from("session_templates")
-    .update({ name, weekday, updated_at: new Date().toISOString() })
+    .update({
+      name,
+      weekday,
+      start_time: startTime || null,
+      vote_auto: voteAuto,
+      vote_lead_days: leadDays,
+      vote_close_hours: closeHours,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/admin/buoi", "layout");

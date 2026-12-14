@@ -2,12 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadLedger } from "@/lib/data";
 import { headline } from "@/lib/ledger";
-import { formatShortDate, formatShortDateWd, signedVnd, vnd } from "@/lib/money";
+import { formatShortDate, formatShortDateWd, signedVnd, todayVN, vnd } from "@/lib/money";
 import StatusBadge from "@/components/Status";
 import { RememberPlayer } from "@/components/PlayerPicker";
 import PaymentCard from "@/components/PaymentCard";
 import ThemeMenu from "@/components/ThemeMenu";
+import InstallBanner from "@/components/InstallBanner";
 import { getPaymentSettings } from "@/lib/settings";
+import { ensureAutoPolls, getPollsFrom, getVotes } from "@/lib/polls";
+import { isLocked, pollShortHeading } from "@/lib/poll-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -20,12 +23,18 @@ function formatStamp(iso: string | null): string {
 
 export default async function MyBook({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const [ledger, paySettings] = await Promise.all([loadLedger(), getPaymentSettings()]);
+  await ensureAutoPolls();
+  const [ledger, paySettings, polls] = await Promise.all([loadLedger(), getPaymentSettings(), getPollsFrom(todayVN())]);
   const player = ledger.players.find((p) => p.short_code.toUpperCase() === code.toUpperCase());
   if (!player) notFound();
   const book = ledger.books.get(player.id)!;
   const h = headline(book.balance);
   const sessionById = new Map(ledger.sessions.map((s) => [s.id, s]));
+  const now = Date.now();
+  const openPolls = polls.filter((p) => !isLocked(p, now));
+  const myVotes = new Map(
+    (await getVotes(openPolls.map((p) => p.id))).filter((v) => v.player_id === player.id).map((v) => [v.poll_id, v.answer]),
+  );
 
   return (
     <main className="container" style={{ maxWidth: 720 }}>
@@ -35,12 +44,38 @@ export default async function MyBook({ params }: { params: Promise<{ code: strin
           🏸 Sổ tiền sân
         </Link>
         <div className="hstack">
+          <Link href="/vote" className="small">
+            Vote
+          </Link>
           <Link href="/?chon=1" className="small">
             Đổi người
           </Link>
           <ThemeMenu />
         </div>
       </div>
+
+      <InstallBanner />
+
+      {openPolls.length > 0 && (
+        <Link href="/vote" className="card" style={{ display: "block", color: "inherit" }}>
+          <strong>🗳️ Đang mở vote</strong>
+          {openPolls.map((p) => {
+            const a = myVotes.get(p.id);
+            return (
+              <div key={p.id} className="hstack small" style={{ marginTop: 6 }}>
+                <span>
+                  {pollShortHeading(p)}
+                  {p.title ? ` · ${p.title}` : ""}
+                </span>
+                <span className="spacer" />
+                <span className={`badge ${a === "yes" ? "paid" : a === "no" ? "draft" : "unpaid"}`}>
+                  {a === "yes" ? "Bạn: Đi" : a === "no" ? "Bạn: Không đi" : "Chưa vote →"}
+                </span>
+              </div>
+            );
+          })}
+        </Link>
+      )}
 
       <div className="card">
         <div className="muted small">

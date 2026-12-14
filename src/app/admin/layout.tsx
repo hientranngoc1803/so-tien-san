@@ -14,6 +14,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </Link>
         <nav className="nav">
           <Link href="/admin">Tổng quan</Link>
+          <Link href="/admin/vote">Vote</Link>
           <Link href="/admin/buoi">Buổi</Link>
           <Link href="/admin/giao-dich">Giao dịch</Link>
           <Link href="/admin/nguoi-choi">Người chơi</Link>

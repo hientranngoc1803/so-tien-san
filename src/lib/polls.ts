@@ -5,6 +5,9 @@ import { autoClosesAt, daysBetween, nextOnOrAfter, type Poll, type PollVote } fr
 
 const POLL_COLS = "id, template_id, session_date, start_time, title, note, closes_at, status, session_id, max_slots, locked_at, created_at";
 
+export const VOTE_COLS =
+  "poll_id, player_id, answer, guests_m, guests_f, updated_by, updated_at, yes_at, guests_m_at, guests_f_at, device_id, device_label, ip";
+
 export async function ensureAutoPolls(): Promise<void> {
   const { data, error } = await db()
     .from("session_templates")
@@ -56,7 +59,7 @@ export async function getVotes(pollIds: string[]): Promise<PollVote[]> {
   if (!pollIds.length) return [];
   const { data, error } = await db()
     .from("poll_votes")
-    .select("poll_id, player_id, answer, guests_m, guests_f, updated_by, updated_at, yes_at, guests_m_at, guests_f_at")
+    .select(VOTE_COLS)
     .in("poll_id", pollIds)
     .order("updated_at");
   if (error) throw new Error(error.message);

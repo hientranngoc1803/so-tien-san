@@ -10,5 +10,5 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["src/lib/names.ts", "src/lib/calc.ts", "src/lib/ledger.ts", "src/lib/money.ts", "src/lib/names.ts", "src/lib/poll-utils.ts", "src/lib/platform.ts", "tests/**/*.ts"]
+  "include": ["src/lib/names.ts", "src/lib/calc.ts", "src/lib/ledger.ts", "src/lib/money.ts", "src/lib/names.ts", "src/lib/poll-utils.ts", "src/lib/platform.ts", "src/lib/device-utils.ts", "src/lib/push-utils.ts", "tests/**/*.ts"]
 }

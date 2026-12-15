@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase";
-import { getPoll } from "@/lib/polls";
+import { getPoll, VOTE_COLS } from "@/lib/polls";
+import { touchDevice } from "@/lib/devices";
 import { isLocked, nextVoteTimes, type SeatVote } from "@/lib/poll-utils";
 
 export interface VoteInput {
@@ -28,9 +29,10 @@ export async function castVoteAction(input: VoteInput): Promise<{ ok: boolean; e
   const code = String(input.code ?? "").trim().toUpperCase();
   const { data: player } = await db().from("players").select("id, is_active").eq("short_code", code).maybeSingle();
   if (!player || !player.is_active) return { ok: false, error: "Không tìm thấy tên của bạn, hãy chọn lại tên." };
+  const device = await touchDevice();
   const { data: prev } = await db()
     .from("poll_votes")
-    .select("player_id, answer, guests_m, guests_f, updated_at, yes_at, guests_m_at, guests_f_at")
+    .select(VOTE_COLS)
     .eq("poll_id", poll.id)
     .eq("player_id", player.id)
     .maybeSingle();
@@ -46,6 +48,7 @@ export async function castVoteAction(input: VoteInput): Promise<{ ok: boolean; e
     ...nextVoteTimes((prev as SeatVote | null) ?? null, input.answer, guestsM, guestsF, now),
     updated_by: `nguoi-choi:${code}`,
     updated_at: now,
+    ...device,
   };
   const { error } = await db().from("poll_votes").upsert(row, { onConflict: "poll_id,player_id" });
   if (error) return { ok: false, error: error.message };
@@ -53,7 +56,8 @@ export async function castVoteAction(input: VoteInput): Promise<{ ok: boolean; e
     entity: "poll_vote",
     entity_id: poll.id,
     action: row.answer,
-    after: { code, guests_m: row.guests_m, guests_f: row.guests_f },
+    before: { vote: prev ?? null },
+    after: { player_id: player.id, code, guests_m: row.guests_m, guests_f: row.guests_f, ...device },
     actor: row.updated_by,
   });
   revalidatePath("/", "layout");

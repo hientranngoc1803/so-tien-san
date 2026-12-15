@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { adminSetVoteAction } from "@/app/admin/vote/actions";
+import { adminSetVoteAction, restoreVoteAction, setDeviceSharedAction } from "@/app/admin/vote/actions";
 
 export interface AdminVoteRow {
   playerId: string;
@@ -14,6 +14,13 @@ export interface AdminVoteRow {
   expected: boolean;
   byAdmin: boolean;
   seatText: string;
+  deviceText: string;
+  flags: string[];
+  deviceId: string | null;
+  deviceShared: boolean;
+  canShare: boolean;
+  undo: string | null;
+  push: boolean;
 }
 
 const RANK = { yes: 0, no: 1 } as const;
@@ -46,6 +53,27 @@ export default function AdminVoteTable({ pollId, rows }: { pollId: string; rows:
     });
   };
 
+  const run = (r: AdminVoteRow, job: () => Promise<{ ok: boolean; error?: string }>) => {
+    setError("");
+    setBusyId(r.playerId);
+    startTransition(async () => {
+      const res = await job();
+      if (!res.ok) setError(res.error ?? "Có lỗi.");
+      router.refresh();
+    });
+  };
+
+  const undo = (r: AdminVoteRow) => {
+    if (!r.undo || !window.confirm(`${r.name}: ${r.undo}?`)) return;
+    run(r, () => restoreVoteAction({ pollId, playerId: r.playerId }));
+  };
+
+  const share = (r: AdminVoteRow, shared: boolean) => {
+    if (!r.deviceId) return;
+    const id = r.deviceId;
+    run(r, () => setDeviceSharedAction({ deviceId: id, shared }));
+  };
+
   const q = search.trim().toLowerCase();
   const pos = new Map(order.map((id, i) => [id, i]));
   const sorted = [...rows].sort((a, b) => (pos.get(a.playerId) ?? order.length) - (pos.get(b.playerId) ?? order.length));
@@ -65,9 +93,26 @@ export default function AdminVoteTable({ pollId, rows }: { pollId: string; rows:
             <div key={r.playerId} className="line-item hstack" style={{ alignItems: "center" }}>
               <span>
                 {r.name}
+                {r.push && <span title="Đã bật thông báo"> 🔔</span>}
                 {r.byAdmin && <span className="muted small"> · QL ghi</span>}
                 {!r.answer && r.expected && <span className="muted small"> · chưa vote</span>}
                 {r.seatText && <span className="muted small"> · {r.seatText}</span>}
+                {r.deviceText && (
+                  <span className="muted small" style={{ display: "block" }}>
+                    {r.deviceText}
+                    {r.deviceShared && " · máy chung"}
+                  </span>
+                )}
+                {r.flags.length > 0 && (
+                  <span className="small" style={{ display: "block", color: "var(--warn)" }}>
+                    {r.flags.join(" · ")}
+                  </span>
+                )}
+                {(r.canShare || r.deviceShared) && (
+                  <button type="button" className="link small" disabled={busy} onClick={() => share(r, !r.deviceShared)}>
+                    {r.deviceShared ? "Bỏ đánh dấu máy chung" : "Đánh dấu máy chung"}
+                  </button>
+                )}
               </span>
               <span className="spacer" />
               {r.answer === "yes" && (
@@ -96,6 +141,9 @@ export default function AdminVoteTable({ pollId, rows }: { pollId: string; rows:
                 </button>
                 <button type="button" className="small" disabled={busy || !r.answer} title="Xoá vote" onClick={() => set(r, null, 0, 0)}>
                   –
+                </button>
+                <button type="button" className="small" disabled={busy || !r.undo} title={r.undo ?? "Không có lần đổi nào để hoàn tác"} onClick={() => undo(r)}>
+                  ↶
                 </button>
               </span>
             </div>

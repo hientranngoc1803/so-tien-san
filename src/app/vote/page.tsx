@@ -1,8 +1,12 @@
 import Link from "next/link";
+import { after } from "next/server";
 import type { Metadata } from "next";
 import { getPlayers } from "@/lib/data";
 import { todayVN } from "@/lib/money";
 import { ensureAutoPolls, getExpectedPlayers, getPollsFrom, getVotes } from "@/lib/polls";
+import { currentDeviceId } from "@/lib/devices";
+import { notifyDue } from "@/lib/push";
+import { isSelfVote } from "@/lib/device-utils";
 import { formatVnStamp, isLocked, membersFull, planSeats, pollCutoff, pollHeading, seatLabel, slotsText, statusLabel, type Seat } from "@/lib/poll-utils";
 import VoteBoard, { type BoardPoll } from "@/components/VoteBoard";
 import ThemeMenu from "@/components/ThemeMenu";
@@ -17,8 +21,9 @@ export const metadata: Metadata = {
 
 export default async function VotePage() {
   await ensureAutoPolls();
+  after(notifyDue);
   const [polls, players] = await Promise.all([getPollsFrom(todayVN()), getPlayers()]);
-  const [votes, expected] = await Promise.all([getVotes(polls.map((p) => p.id)), getExpectedPlayers(polls)]);
+  const [votes, expected, myDevice] = await Promise.all([getVotes(polls.map((p) => p.id)), getExpectedPlayers(polls), currentDeviceId()]);
   const byId = new Map(players.map((p) => [p.id, p]));
   const nameCount = new Map<string, number>();
   players.forEach((p) => nameCount.set(p.display_name, (nameCount.get(p.display_name) ?? 0) + 1));
@@ -61,6 +66,8 @@ export default async function VotePage() {
         answer: v.answer,
         guestsM: v.guests_m,
         guestsF: v.guests_f,
+        elsewhere:
+          isSelfVote(v) && v.device_id !== myDevice ? `${v.device_label ?? "máy khác"}, ${formatVnStamp(v.updated_at)}` : null,
       })),
       pending: (expected.get(p.id) ?? [])
         .filter((id) => !voted.has(id) && byId.get(id)?.is_active)

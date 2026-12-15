@@ -6,6 +6,7 @@ import { castVoteAction } from "@/app/vote/actions";
 import { guestText } from "@/lib/poll-utils";
 import SearchSelect from "./SearchSelect";
 import { STORAGE_KEY } from "./PlayerPicker";
+import PushToggle from "./PushToggle";
 
 export interface BoardVote {
   code: string;
@@ -13,6 +14,7 @@ export interface BoardVote {
   answer: "yes" | "no";
   guestsM: number;
   guestsF: number;
+  elsewhere: string | null;
 }
 
 export interface BoardSeat {
@@ -91,14 +93,17 @@ export default function VoteBoard({ polls, options }: { polls: BoardPoll[]; opti
         </div>
       ) : (
         me && (
-          <div className="hstack">
-            <span>
-              Bạn: <strong>{me.label}</strong>
-            </span>
-            <button type="button" className="link small" onClick={() => setChanging(true)}>
-              Đổi người
-            </button>
-          </div>
+          <>
+            <div className="hstack">
+              <span>
+                Bạn: <strong>{me.label}</strong>
+              </span>
+              <button type="button" className="link small" onClick={() => setChanging(true)}>
+                Đổi người
+              </button>
+            </div>
+            <PushToggle code={me.code} />
+          </>
         )
       )}
       {polls.length === 0 && (
@@ -184,6 +189,7 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
           )}
           {mine?.answer === "yes" && <MySeat poll={poll} me={me} />}
           {!mine && <div className="muted small">Bạn chưa vote.</div>}
+          {mine?.elsewhere && !pending && <Elsewhere text={mine.elsewhere} />}
           {pending && <div className="muted small">Đang lưu…</div>}
           {error && <div className="alert error">{error}</div>}
         </div>
@@ -194,6 +200,7 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
           Bạn: <strong>{mine ? (mine.answer === "yes" ? "Đi" : "Không đi") : "Chưa vote"}</strong>
           {mine?.answer === "yes" && guestText(mine.guestsM, mine.guestsF) ? ` ${guestText(mine.guestsM, mine.guestsF)}` : ""}
           {mine?.answer === "yes" && <MySeat poll={poll} me={me} />}
+          {mine?.elsewhere && <Elsewhere text={mine.elsewhere} />}
         </div>
       )}
 
@@ -246,6 +253,14 @@ function PollCard({ poll, me }: { poll: BoardPoll; me: string | null }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function Elsewhere({ text }: { text: string }) {
+  return (
+    <div className="small muted">
+      ⚠ Vote của bạn được đổi lần cuối từ một máy khác ({text}). Nếu không phải bạn, hãy báo quản lý.
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getPlayers } from "@/lib/data";
@@ -18,10 +19,13 @@ import {
   tallyText,
   vnParts,
 } from "@/lib/poll-utils";
+import { getClosedSessionPlayers, getDeviceData, lastVoteChanges } from "@/lib/devices";
+import { isSelfVote, voteFlags } from "@/lib/device-utils";
+import { getPushPlayers, notifyDue, pushEnabled } from "@/lib/push";
 import CopyBox from "@/components/CopyBox";
 import AdminVoteTable, { type AdminVoteRow } from "@/components/AdminVoteTable";
 import { createSessionAction } from "../../actions";
-import { setPollStatusAction, updatePollAction } from "../actions";
+import { remindPollAction, setPollStatusAction, updatePollAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +34,13 @@ export default async function AdminPollPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ loi?: string; ok?: string }>;
+  searchParams: Promise<{ loi?: string; ok?: string; nhac?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
   const poll = await getPoll(id);
   if (!poll) notFound();
+  after(notifyDue);
   const [players, votes, expectedMap] = await Promise.all([getPlayers(), getVotes([poll.id]), getExpectedPlayers([poll])]);
   const byId = new Map(players.map((p) => [p.id, p]));
   const nameCount = new Map<string, number>();
@@ -63,6 +68,30 @@ export default async function AdminPollPage({
     const guestsPart = gIn + gWait ? `khách: ${gIn} có chỗ${gWait ? `, ${gWait} dự bị` : ""}` : "";
     return [own, guestsPart].filter(Boolean).join(" · ");
   };
+  const deviceIds = [...new Set(votes.map((v) => v.device_id).filter((x): x is string => Boolean(x)))];
+  const [deviceData, changes, closedPlayers, pushPlayers] = await Promise.all([
+    getDeviceData(deviceIds),
+    lastVoteChanges(poll.id),
+    getClosedSessionPlayers(poll.session_id),
+    getPushPlayers(),
+  ]);
+  const flags = voteFlags(votes, deviceData.confirmations, deviceData.shared);
+  const names = (ids: string[]) => ids.map(labelOf).join(", ");
+  const flagTexts = (pid: string): string[] => {
+    const out = (flags.get(pid) ?? []).map((f) =>
+      f.kind === "other-owner" ? `⚠ Máy của ${names(f.playerIds)}` : f.kind === "multi" ? `⚠ Máy này cũng vote cho ${names(f.playerIds)}` : "ℹ Máy mới",
+    );
+    if (closedPlayers && voteBy.get(pid)?.answer === "yes" && !closedPlayers.has(pid)) out.push("Không có trong buổi đã chốt");
+    return out;
+  };
+  const answerText = (v: Record<string, unknown> | null | undefined) =>
+    !v ? "chưa vote" : v.answer === "yes" ? `Đi${guestText(Number(v.guests_m ?? 0), Number(v.guests_f ?? 0)) ? ` ${guestText(Number(v.guests_m ?? 0), Number(v.guests_f ?? 0))}` : ""}` : "Không đi";
+  const actorText = (a: string | null) => (!a ? "?" : a.startsWith("nguoi-choi:") ? "tự vote" : a);
+  const undoText = (pid: string): string | null => {
+    const c = changes.get(pid);
+    if (!c?.before || !("vote" in c.before)) return null;
+    return `Hoàn tác lần đổi lúc ${formatVnStamp(c.at)} (${actorText(c.actor)}), trả về: ${answerText(c.before.vote)}`;
+  };
   const seatNames = (list: typeof plan.confirmed) => list.map((x) => seatLabel(x, labelOf(x.playerId))).join(", ");
 
   const rows: AdminVoteRow[] = players
@@ -79,16 +108,22 @@ export default async function AdminPollPage({
         expected: expected.has(p.id),
         byAdmin: Boolean(v?.updated_by && !v.updated_by.startsWith("nguoi-choi:")),
         seatText: v?.answer === "yes" ? seatText(p.id) : "",
+        deviceText: v && isSelfVote(v) ? `📱 ${v.device_label ?? "?"} · ${formatVnStamp(v.updated_at)}${v.ip ? ` · ${v.ip}` : ""}` : "",
+        flags: flagTexts(p.id),
+        deviceId: v && isSelfVote(v) ? v.device_id : null,
+        deviceShared: Boolean(v?.device_id && deviceData.shared.has(v.device_id)),
+        canShare: (flags.get(p.id) ?? []).some((f) => f.kind !== "new-device"),
+        undo: undoText(p.id),
+        push: pushPlayers.has(p.id),
       };
     });
 
   const yesNames = votes
     .filter((v) => v.answer === "yes")
     .map((v) => `${labelOf(v.player_id)}${guestText(v.guests_m, v.guests_f) ? ` ${guestText(v.guests_m, v.guests_f)}` : ""}`);
-  const missing = [...expected]
-    .filter((pid) => !voteBy.has(pid) && byId.get(pid)?.is_active)
-    .map(labelOf)
-    .sort((a, b) => a.localeCompare(b, "vi"));
+  const missingIds = [...expected].filter((pid) => !voteBy.has(pid) && byId.get(pid)?.is_active);
+  const missing = missingIds.map(labelOf).sort((a, b) => a.localeCompare(b, "vi"));
+  const remindable = missingIds.filter((pid) => pushPlayers.has(pid)).length;
 
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
@@ -127,6 +162,11 @@ export default async function AdminPollPage({
       {sp.loi === "du-lieu" && <div className="alert error">Ngày, giờ hoặc số chỗ không hợp lệ.</div>}
       {sp.loi === "trung" && <div className="alert error">Mẫu này đã có vote cho ngày đó.</div>}
       {sp.ok && <div className="alert ok">Đã lưu.</div>}
+      {sp.nhac !== undefined && (
+        <div className={`alert ${Number(sp.nhac) > 0 ? "ok" : "error"}`}>
+          {Number(sp.nhac) > 0 ? `Đã gửi nhắc tới ${Number(sp.nhac)} máy.` : "Không gửi được tới máy nào."}
+        </div>
+      )}
 
       <div className="grid-stats" style={{ marginBottom: 16 }}>
         {limited ? (
@@ -193,6 +233,14 @@ export default async function AdminPollPage({
               <button type="submit">Khoá vote</button>
             </form>
           )}
+          {poll.status === "open" && !locked && pushEnabled() && (
+            <form action={remindPollAction}>
+              <input type="hidden" name="id" value={poll.id} />
+              <button type="submit" disabled={remindable === 0} title="Gửi thông báo tới người chưa vote đã bật thông báo">
+                🔔 Nhắc người chưa vote ({remindable}/{missingIds.length} bật thông báo)
+              </button>
+            </form>
+          )}
           {(locked || poll.status === "cancelled") && poll.status !== "done" && (
             <form action={setPollStatusAction}>
               <input type="hidden" name="id" value={poll.id} />
@@ -230,6 +278,10 @@ export default async function AdminPollPage({
           </p>
         )}
         <p className="muted small">Ai vote trên Messenger hoặc nhắn riêng thì bấm hộ ở đây. Quản lý sửa được cả khi đã khoá vote.</p>
+        <p className="muted small">
+          Máy được nhận là của một người sau khi người đó tự vote bằng máy ấy và có mặt trong ít nhất 2 buổi đã chốt. ⚠ chỉ để cảnh báo, không chặn
+          vote. Bấm ↶ để trả vote về trạng thái trước lần đổi gần nhất. 🔔 là người đã bật thông báo trên ít nhất một máy.
+        </p>
         <AdminVoteTable pollId={poll.id} rows={rows} />
       </div>
 

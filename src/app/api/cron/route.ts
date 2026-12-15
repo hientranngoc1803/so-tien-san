@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/supabase";
 import { dumpAll } from "@/lib/backup";
 import { ensureAutoPolls } from "@/lib/polls";
+import { notifyDue } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   await ensureAutoPolls();
+  await notifyDue();
   const dump = await dumpAll();
   const storage = db().storage;
   const { data: buckets } = await storage.listBuckets();

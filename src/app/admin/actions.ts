@@ -9,6 +9,7 @@ import { isSimilarName } from "@/lib/names";
 import { planSeats, pollCutoff, type SeatVote } from "@/lib/poll-utils";
 import { toCalcInput } from "@/lib/session-input";
 import { db } from "@/lib/supabase";
+import { recordConfirmations } from "@/lib/devices";
 import type { SessionPayload, TemplateInput, TemplateItem } from "@/lib/types";
 import { lastWeekdayOnOrBefore, todayVN } from "@/lib/money";
 import { BANK_KEY, QR_DATA_URL, QR_KEY, QR_MAX_BYTES } from "@/lib/settings";
@@ -130,6 +131,11 @@ export async function saveSessionAction(payload: SessionPayload, close: boolean)
   };
   const { data, error } = await db().rpc("save_session", { p, p_actor: admin.email, p_close: close });
   if (error) return { ok: false, errors: [error.message] };
+  if (close) {
+    try {
+      await recordConfirmations(data as string);
+    } catch {}
+  }
   done();
   return { ok: true, id: data as string };
 }

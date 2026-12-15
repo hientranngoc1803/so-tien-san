@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { notifyDue } from "@/lib/push";
 import { notFound } from "next/navigation";
 import { loadLedger } from "@/lib/data";
 import { headline } from "@/lib/ledger";
@@ -8,6 +10,7 @@ import { RememberPlayer } from "@/components/PlayerPicker";
 import PaymentCard from "@/components/PaymentCard";
 import ThemeMenu from "@/components/ThemeMenu";
 import InstallBanner from "@/components/InstallBanner";
+import PushToggle from "@/components/PushToggle";
 import { getPaymentSettings } from "@/lib/settings";
 import { ensureAutoPolls, getPollsFrom, getVotes } from "@/lib/polls";
 import { isLocked, pollShortHeading } from "@/lib/poll-utils";
@@ -24,6 +27,7 @@ function formatStamp(iso: string | null): string {
 export default async function MyBook({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   await ensureAutoPolls();
+  after(notifyDue);
   const [ledger, paySettings, polls] = await Promise.all([loadLedger(), getPaymentSettings(), getPollsFrom(todayVN())]);
   const player = ledger.players.find((p) => p.short_code.toUpperCase() === code.toUpperCase());
   if (!player) notFound();
@@ -55,6 +59,7 @@ export default async function MyBook({ params }: { params: Promise<{ code: strin
       </div>
 
       <InstallBanner />
+      <PushToggle code={player.short_code} />
 
       {openPolls.length > 0 && (
         <Link href="/vote" className="card" style={{ display: "block", color: "inherit" }}>

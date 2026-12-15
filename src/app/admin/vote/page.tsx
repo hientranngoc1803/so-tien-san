@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { notifyDue } from "@/lib/push";
 import { headers } from "next/headers";
 import { getTemplates } from "@/lib/data";
 import { addDays, todayVN } from "@/lib/money";
@@ -12,6 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminVotePage({ searchParams }: { searchParams: Promise<{ loi?: string }> }) {
   const sp = await searchParams;
   await ensureAutoPolls();
+  after(notifyDue);
   const today = todayVN();
   const [polls, templates] = await Promise.all([getPollsFrom(addDays(today, -30)), getTemplates()]);
   const votes = await getVotes(polls.map((p) => p.id));

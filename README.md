@@ -13,7 +13,7 @@ Làm theo thứ tự. Tổng thời gian khoảng 30 phút.
    - Database password: tạo một mật khẩu mạnh và lưu lại.
    - Region: **Southeast Asia (Singapore)**
 2. Đợi khoảng 2 phút cho project khởi tạo xong.
-3. Vào **SQL Editor** → **New query**. Lần lượt dán và chạy (**Run**) từng file trong `supabase/migrations/` theo thứ tự số: `0001_...`, `0002_...`, `0003_...`, `0004_...`, `0005_...`, `0006_...`. Mỗi file phải ra `Success`.
+3. Vào **SQL Editor** → **New query**. Lần lượt dán và chạy (**Run**) từng file trong `supabase/migrations/` theo thứ tự số: `0001_...`, `0002_...`, `0003_...`, `0004_...`, `0005_...`, `0006_...`, `0007_...`, `0008_...`. Mỗi file phải ra `Success`.
 4. Thêm email Google của quản lý đầu tiên. Vẫn trong SQL Editor, chạy:
    ```sql
    insert into admins (email) values ('email-cua-ban@gmail.com');
@@ -55,7 +55,7 @@ Làm theo thứ tự. Tổng thời gian khoảng 30 phút.
 
 1. Vào https://vercel.com và đăng nhập bằng GitHub. Chọn gói **Hobby** (miễn phí).
 2. Bấm **Add New → Project**, chọn repo `so-tien-san` → **Import**.
-3. Mở mục **Environment Variables** và thêm 4 biến:
+3. Mở mục **Environment Variables** và thêm các biến:
 
    | Name | Value |
    |---|---|
@@ -63,6 +63,11 @@ Làm theo thứ tự. Tổng thời gian khoảng 30 phút.
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable / anon key |
    | `SUPABASE_SERVICE_ROLE_KEY` | Secret / service_role key |
    | `CRON_SECRET` | Một chuỗi ngẫu nhiên dài, ví dụ tạo bằng https://1password.com/password-generator |
+   | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Khoá công khai để gửi thông báo, tạo bằng `npx web-push generate-vapid-keys` |
+   | `VAPID_PRIVATE_KEY` | Khoá bí mật đi kèm (Private Key) của lệnh trên |
+   | `VAPID_SUBJECT` | `mailto:` + email của bạn, ví dụ `mailto:ban@gmail.com` |
+
+   Không có 3 biến VAPID thì app vẫn chạy, chỉ là không có nút bật thông báo.
 
 4. Bấm **Deploy** và đợi khoảng 2 phút. Bạn sẽ nhận được địa chỉ dạng `https://so-tien-san-xxxx.vercel.app`.
 

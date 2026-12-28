@@ -15,7 +15,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     <main className="container" style={{ maxWidth: 720 }}>
       <div className="topbar">
         <Link href="/" className="brand">
-          🏸 Sổ tiền sân
+          🟣🏸 Sổ tiền sân
         </Link>
         <ThemeMenu />
       </div>

@@ -17,7 +17,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   return (
     <main className="container" style={{ maxWidth: 480 }}>
       <div className="topbar">
-        <span className="brand">🏸 Sổ tiền sân</span>
+        <span className="brand">🟣🏸 Sổ tiền sân</span>
         <div className="hstack">
           <Link href="/admin" className="small">
             Quản lý

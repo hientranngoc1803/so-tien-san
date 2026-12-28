@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="container" style={{ maxWidth: 440 }}>
       <div className="topbar">
         <Link href="/" className="brand">
-          🏸 Sổ tiền sân
+          🟣🏸 Sổ tiền sân
         </Link>
         <ThemeMenu />
       </div>

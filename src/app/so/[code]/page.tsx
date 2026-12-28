@@ -32,7 +32,7 @@ export default async function MyBook({ params }: { params: Promise<{ code: strin
       <RememberPlayer code={player.short_code} />
       <div className="topbar">
         <Link href="/?chon=1" className="brand">
-          🏸 Sổ tiền sân
+          🟣🏸 Sổ tiền sân
         </Link>
         <div className="hstack">
           <Link href="/?chon=1" className="small">

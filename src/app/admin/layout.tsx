@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="container">
       <div className="topbar">
         <Link href="/admin" className="brand">
-          🏸 Quản lý sổ tiền sân
+          🟣🏸 Quản lý sổ tiền sân
         </Link>
         <nav className="nav">
           <Link href="/admin">Tổng quan</Link>
